@@ -4260,6 +4260,29 @@ body.avatar-circle-mode .video-avatar img {
   color: #888;
 }
 
+
+/* 字卡列表样式 */
+.card-item { transition: background 0.15s, border-left 0.15s; }
+.card-item:hover { background: rgba(138,127,141,0.1) !important; }
+.card-item.active { background: rgba(138,127,141,0.18) !important; border-left: 3px solid var(--accent) !important; }
+.card-item.matched { background: rgba(255,224,130,0.2) !important; }
+.card-item .card-edit-btn:hover { background: var(--accent-light) !important; color: white; }
+.card-item .card-delete-btn:hover { background: rgba(183,28,28,0.18) !important; color: #b71c1c; }
+
+/* 字卡导入/导出按钮悬浮效果 */
+#exportCurrentGroupBtn:hover,
+#exportAllCardsBtn:hover {
+  background: rgba(138,127,141,0.12) !important;
+  border-color: var(--accent) !important;
+}
+/* 字卡导出格式弹窗按钮悬浮 */
+#cardExportJsonBtn:hover,
+#cardExportTxtBtn:hover {
+  background: #f7f3f8 !important;
+}
+#cardExportCancelBtn:hover {
+  background: #f5f5f5 !important;
+}
 </style>
 
 <!-- 背景图片容器 -->
@@ -4458,15 +4481,35 @@ body.avatar-circle-mode .video-avatar img {
   </div>
   <div class="settings-section-content collapsed" id="content-phrases">
     <p>对方将从这些词条中随机抽取作为回复。支持多分组管理，可分别启用/禁用。</p>
-    <p style="font-size:0.75rem; color:#888; margin-bottom: 16px;">提示：点击任意消息可以引用or删除or撤回</p>
+    <p style="font-size:0.75rem; color:#888; margin-bottom: 16px;">提示：点击任意消息可以引用or删除or撤回，自己发送的消息还可以编辑</p>
     
+    <!-- 全局搜索区域 -->
+    <div id="globalPhraseSearchArea" style="background:rgba(138,127,141,0.08);border-radius:12px;padding:12px;margin-bottom:16px;border:1px solid rgba(138,127,141,0.2);">
+      <div style="font-size:0.82rem;font-weight:600;color:#7a6d7e;margin-bottom:8px;">🔍 全局搜索（所有分组）</div>
+      <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;">
+        <input type="text" id="globalPhraseSearchInput"
+          placeholder="搜索关键词，自动定位到所在分组…"
+          style="flex:1;border:1px solid rgba(138,127,141,0.4);border-radius:8px;padding:7px 10px;font-size:0.85rem;background:rgba(255,255,255,0.8);outline:none;color:#5c5c5c;"
+          oninput="window._chatAppRef?.onGlobalPhraseSearchInput()">
+        <button onclick="window._chatAppRef?.globalPhraseSearchPrev()"
+          style="padding:6px 10px;border:1px solid rgba(138,127,141,0.4);border-radius:8px;background:rgba(255,255,255,0.8);cursor:pointer;font-size:0.8rem;color:#8a7f8d;" title="上一条">▲</button>
+        <button onclick="window._chatAppRef?.globalPhraseSearchNext()"
+          style="padding:6px 10px;border:1px solid rgba(138,127,141,0.4);border-radius:8px;background:rgba(255,255,255,0.8);cursor:pointer;font-size:0.8rem;color:#8a7f8d;" title="下一条">▼</button>
+      </div>
+      <div id="globalPhraseSearchInfo" style="font-size:0.75rem;color:#a99cad;min-height:16px;line-height:1.5;"></div>
+    </div>
+
     <!-- 分组管理区域 -->
     <div class="group-management" style="margin-bottom: 20px;">
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
         <span style="font-weight: 500;">📁 词条分组</span>
         <button class="add-sticker-btn" id="addPhraseGroupBtn" style="width: auto; padding: 6px 12px; margin: 0;">+ 新建分组</button>
       </div>
-      <div id="phraseGroupsList" style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px;"></div>
+      <div style="display: flex; align-items: center; gap: 4px; margin-bottom: 12px;">
+        <button id="scrollGroupsLeft" style="flex-shrink:0;width:24px;height:24px;border-radius:50%;border:none;background:rgba(138,127,141,0.2);cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center;transition:background 0.2s;" title="向左滚动">◀</button>
+        <div id="phraseGroupsList" style="display:flex;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;gap:8px;padding:4px 2px;width:100%;box-sizing:border-box;scroll-behavior:smooth;-webkit-overflow-scrolling:touch;scrollbar-width:thin;"></div>
+        <button id="scrollGroupsRight" style="flex-shrink:0;width:24px;height:24px;border-radius:50%;border:none;background:rgba(138,127,141,0.2);cursor:pointer;font-size:12px;display:flex;align-items:center;justify-content:center;transition:background 0.2s;" title="向右滚动">▶</button>
+      </div>
     </div>
     
     <!-- 当前分组编辑区域 -->
@@ -4481,16 +4524,97 @@ body.avatar-circle-mode .video-avatar img {
           <button class="group-member-delete" id="deleteGroupBtn" style="display: none;">删除分组</button>
         </div>
       </div>
-      <textarea class="phrases-textarea" id="phrasesTextarea" placeholder="请输入回复词条，每行一个&#10;例如：&#10;好的，明白了&#10;这很有趣&#10;继续聊吧&#10;让我想想" style="height: 180px;"></textarea>
+      <!-- 多选批量删除：入口按钮 -->
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;">
+        <button id="cardMultiSelectToggleBtn"
+          style="padding:6px 12px;border:1px solid rgba(138,127,141,0.4);border-radius:8px;background:rgba(255,255,255,0.7);cursor:pointer;font-size:0.8rem;color:#8a7f8d;"
+          title="勾选多条字卡后一次性删除">☑️ 多选删除</button>
+      </div>
+      <!-- 多选批量删除：操作工具条（进入多选模式后显示） -->
+      <div id="cardMultiSelectBar" style="display:none;gap:8px;align-items:center;margin-bottom:10px;background:rgba(138,127,141,0.12);border-radius:10px;padding:8px 10px;flex-wrap:wrap;">
+        <span id="cardMultiSelectHint" style="font-size:0.75rem;color:#8a7f8d;flex:1;min-width:80px;">已选 0 条</span>
+        <button id="cardSelectAllBtn"
+          style="padding:5px 10px;border:1px solid rgba(138,127,141,0.4);border-radius:8px;background:rgba(255,255,255,0.75);cursor:pointer;font-size:0.78rem;color:#5c5c5c;">全选</button>
+        <button id="cardDeleteSelectedBtn"
+          style="padding:5px 10px;border:none;border-radius:8px;background:rgba(244,67,54,0.85);cursor:pointer;font-size:0.78rem;color:#fff;font-weight:500;">🗑️ 删除所选 (0)</button>
+        <button id="cardExitMultiSelectBtn"
+          style="padding:5px 10px;border:1px solid rgba(138,127,141,0.4);border-radius:8px;background:rgba(255,255,255,0.75);cursor:pointer;font-size:0.78rem;color:#888;">✖ 退出多选</button>
+      </div>
+      <!-- 词条搜索区域 -->
+      <div style="display:flex;gap:6px;align-items:center;margin-bottom:10px;">
+        <input type="text" id="phraseSearchInput"
+          placeholder="🔍 搜索词条…"
+          style="flex:1;border:1px solid rgba(200,180,190,0.5);border-radius:8px;padding:6px 10px;font-size:0.82rem;background:rgba(255,255,255,0.7);"
+          oninput="window._chatAppRef?.onPhraseSearchInput()">
+        <button onclick="window._chatAppRef?.phraseSearchPrev()"
+          style="padding:5px 8px;border:1px solid rgba(200,180,190,0.5);border-radius:8px;background:rgba(255,255,255,0.7);cursor:pointer;font-size:0.8rem;" title="上一条">▲</button>
+        <button onclick="window._chatAppRef?.phraseSearchNext()"
+          style="padding:5px 8px;border:1px solid rgba(200,180,190,0.5);border-radius:8px;background:rgba(255,255,255,0.7);cursor:pointer;font-size:0.8rem;" title="下一条">▼</button>
+      </div>
+      <div id="phraseSearchInfo" style="font-size:0.75rem;color:#a99cad;margin-bottom:6px;min-height:16px;"></div>
+      <!-- 原 textarea 隐藏保留（供内部逻辑同步用） -->
+      <textarea class="phrases-textarea" id="phrasesTextarea" style="display:none;"></textarea>
+      <!-- 字卡列表容器：搜索定位高亮用 -->
+      <div id="cardListContainer" style="margin-top:10px;"></div>
+      <!-- 词条数统计 -->
       <div class="phrases-info" style="margin-top: 8px;">
         <span>当前分组词条数: <span id="phraseCount">0</span></span>
         <span>随机混合表情包和字卡发送</span>
       </div>
+      <!-- 批量添加字卡区域 -->
+      <div id="batchAddArea" style="margin-top:14px;background:rgba(255,255,255,0.35);border-radius:12px;padding:12px;">
+        <div style="font-size:0.8rem;color:#a57272;font-weight:500;margin-bottom:8px;">➕ 批量添加字卡</div>
+        <textarea id="batchAddTextarea"
+          placeholder="每行输入一条字卡内容，按 Enter 换行添加多条，点击下方按钮确认添加"
+          style="width:100%;box-sizing:border-box;min-height:90px;padding:10px 12px;border:1px solid rgba(200,180,190,0.5);border-radius:10px;background:rgba(255,255,255,0.75);font-size:0.85rem;resize:vertical;outline:none;line-height:1.6;font-family:inherit;"></textarea>
+        <button id="batchAddConfirmBtn"
+          style="margin-top:8px;width:100%;padding:9px 0;border:none;border-radius:10px;background:var(--accent);color:white;font-size:0.88rem;font-weight:500;cursor:pointer;transition:background 0.2s;letter-spacing:0.5px;">
+          ✅ 确认添加字卡
+        </button>
+      </div>
     </div>
     
     <div style="display: flex; gap: 10px; margin-top: 16px;">
-      <button class="save-phrases-btn" id="savePhrasesBtn" style="flex: 1;">保存当前分组词条</button>
-      <button class="cloud-btn" id="deduplicatePhrasesBtn" style="flex: 1; background: var(--accent); color: white;">🔍 查重并去重</button>
+      <button class="cloud-btn" id="deduplicatePhrasesBtn" style="flex: 1; background: var(--accent); color: white;">🔍 当前分组查重去重</button>
+      <button class="cloud-btn" id="deduplicateAllPhrasesBtn" style="flex: 1; background: #7a6d7e; color: white;">🗂️ 全部分组查重去重</button>
+    </div>
+
+    <!-- 当前分组操作区域 -->
+    <div id="currentGroupImportExportArea" style="display:none; margin-top:16px; background:rgba(255,255,255,0.25); border-radius:12px; padding:12px;">
+      <div style="font-size:0.82rem; font-weight:600; color:#7a6d7e; margin-bottom:8px;">📁 当前分组操作</div>
+      <div style="font-size:0.75rem; color:#aaa; margin-bottom:10px;">
+        当前分组：<span id="currentGroupExportName" style="color:var(--accent); font-weight:500;"></span>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button id="exportCurrentGroupBtn" class="import-export-btn" style="flex:1; background:rgba(255,255,255,0.6); border:1px solid rgba(138,127,141,0.3); border-radius:10px; padding:9px 0; font-size:0.82rem; cursor:pointer; font-family:inherit; color:#5c5c5c; transition:all 0.2s;">
+          📤 导出此分组
+        </button>
+        <label style="flex:1;">
+          <input type="file" id="importCurrentGroupInput" accept=".json,.txt,.csv" style="display:none;">
+          <span class="import-export-btn" style="display:block; text-align:center; background:rgba(255,255,255,0.6); border:1px solid rgba(138,127,141,0.3); border-radius:10px; padding:9px 0; font-size:0.82rem; cursor:pointer; font-family:inherit; color:#5c5c5c; transition:all 0.2s;">
+            📥 导入此分组
+          </span>
+        </label>
+      </div>
+    </div>
+
+    <!-- 全部字卡操作区域 -->
+    <div style="margin-top:12px; background:rgba(255,255,255,0.25); border-radius:12px; padding:12px;">
+      <div style="font-size:0.82rem; font-weight:600; color:#7a6d7e; margin-bottom:8px;">🗂️ 全部字卡操作</div>
+      <div style="font-size:0.72rem; color:#aaa; margin-bottom:10px;">
+        导入格式：分组名:字卡（每行），或 #分组名 分段，或纯文本（追加新分组）
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button id="exportAllCardsBtn" class="import-export-btn" style="flex:1; background:rgba(255,255,255,0.6); border:1px solid rgba(138,127,141,0.3); border-radius:10px; padding:9px 0; font-size:0.82rem; cursor:pointer; font-family:inherit; color:#5c5c5c; transition:all 0.2s;">
+          📤 导出全部
+        </button>
+        <label style="flex:1;">
+          <input type="file" id="importAllCardsInput" accept=".json,.txt,.csv" style="display:none;">
+          <span class="import-export-btn" style="display:block; text-align:center; background:rgba(255,255,255,0.6); border:1px solid rgba(138,127,141,0.3); border-radius:10px; padding:9px 0; font-size:0.82rem; cursor:pointer; font-family:inherit; color:#5c5c5c; transition:all 0.2s;">
+            📥 导入全部
+          </span>
+        </label>
+      </div>
     </div>
   </div>
 </div>
@@ -5181,6 +5305,19 @@ body.avatar-circle-mode .video-avatar img {
     
   </div> <!-- end settings-content-vertical -->
 </div> <!-- end settings-panel -->
+
+<!-- 导出字卡格式选择弹窗 -->
+<div id="cardExportModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.45); z-index:3000; align-items:center; justify-content:center;">
+  <div style="background:#fff; border-radius:14px; width:calc(100% - 48px); max-width:300px; overflow:hidden; box-shadow:0 8px 32px rgba(0,0,0,0.18);">
+    <div id="cardExportModalTitle" style="font-size:16px; font-weight:600; text-align:center; padding:18px 16px 12px; color:#3a3a3a;">导出字卡</div>
+    <div class="modal-desc" style="font-size:13px; color:#999; text-align:center; padding:0 16px 16px;">选择导出格式</div>
+    <div class="modal-btn-list" style="display:flex; flex-direction:column; border-top:0.5px solid #f0f0f0;">
+      <button id="cardExportJsonBtn" style="padding:14px; font-size:16px; border:none; background:#fff; cursor:pointer; font-family:inherit; color:#3a3a3a; border-bottom:0.5px solid #f0f0f0;">JSON 格式（结构化，含分组）</button>
+      <button id="cardExportTxtBtn" style="padding:14px; font-size:16px; border:none; background:#fff; cursor:pointer; font-family:inherit; color:#3a3a3a; border-bottom:0.5px solid #f0f0f0;">TXT 格式（纯文本）</button>
+      <button id="cardExportCancelBtn" style="padding:14px; font-size:16px; border:none; background:#fff; cursor:pointer; font-family:inherit; color:#999;">取消</button>
+    </div>
+  </div>
+</div>
 
 <!-- 通话/视频小窗口会动态创建 -->
 
@@ -7549,6 +7686,759 @@ renderPhraseGroupsUI() {
     });
     
     this.loadCurrentGroupToEditor();
+    this.renderCardList();
+    this._syncCurrentGroupImportExportUI();
+}
+
+// ========================
+// 字卡分组导入/导出功能
+// ========================
+
+/**
+ * 剥除字卡文本首尾各种引号
+ * 支持 " ' " ' 「」『』
+ */
+_extractCardText(line) {
+    const m = line.match(/^[\u201c\u201d\u2018\u2019\u300c\u300d\u300e\u300f"']+(.+?)[\u201c\u201d\u2018\u2019\u300c\u300d\u300e\u300f"']+$/);
+    return m ? m[1].trim() : line.trim();
+}
+
+/**
+ * 解析"系统预设备份"格式：{ fieldName: [str, str, ...], ... }
+ * 返回 [{id, name, enabled, phrases:[]}] 或 null
+ */
+_parsePresetBackupJSON(p) {
+    if (typeof p !== 'object' || p === null || Array.isArray(p)) return null;
+    const strArrayFields = Object.entries(p).filter(
+        ([, v]) => Array.isArray(v) && v.length > 0 && typeof v[0] === 'string'
+    );
+    if (!strArrayFields.length) return null;
+    return strArrayFields.map(([name, items]) => ({
+        id: 'g_' + Date.now() + '_' + Math.random().toString(36).slice(2),
+        name,
+        enabled: true,
+        phrases: items.map(t => String(t).trim()).filter(Boolean)
+    }));
+}
+
+/**
+ * 触发文件下载
+ */
+_downloadBlob(content, filename, mime) {
+    const blob = new Blob([content], { type: mime });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/** 当前待导出模式：'current'（当前分组）或 'all'（全部） */
+_cardExportMode = 'all';
+
+/** 点击"导出全部"或"导出此分组"时，先弹出格式选择弹窗 */
+openCardExportModal(mode) {
+    this._cardExportMode = mode;
+    const modal = document.getElementById('cardExportModal');
+    const title = document.getElementById('cardExportModalTitle');
+    if (!modal) return;
+    if (title) title.textContent = mode === 'current' ? '导出当前分组' : '导出全部字卡';
+    modal.style.display = 'flex';
+}
+
+closeCardExportModal() {
+    const modal = document.getElementById('cardExportModal');
+    if (modal) modal.style.display = 'none';
+}
+
+/**
+ * 执行导出（JSON / TXT），由弹窗按钮调用
+ */
+doCardExport(fmt) {
+    const groups = this.appData.phraseGroups?.groups || [];
+    const mode = this._cardExportMode;
+    this.closeCardExportModal();
+
+    if (mode === 'current') {
+        const grp = groups.find(g => g.id === this.appData.phraseGroups.currentGroupId);
+        if (!grp || !grp.phrases || grp.phrases.length === 0) {
+            this.showNotification('当前分组暂无字卡');
+            return;
+        }
+        const lines = [`# ${grp.name}`, ...grp.phrases, ''];
+        this._downloadBlob(lines.join('\n'), `字卡_${grp.name}.txt`, 'text/plain;charset=utf-8');
+        this.showNotification(`已导出「${grp.name}」${grp.phrases.length} 条字卡`);
+        return;
+    }
+
+    if (!groups.length) { this.showNotification('当前无字卡可导出'); return; }
+    const totalCount = groups.reduce((s, g) => s + (g.phrases?.length || 0), 0);
+
+    if (fmt === 'json') {
+        const exportObj = groups.map(g => ({
+            id: g.id,
+            name: g.name,
+            enabled: g.enabled !== false,
+            phrases: g.phrases || []
+        }));
+        this._downloadBlob(
+            JSON.stringify(exportObj, null, 2),
+            `字卡备份_${new Date().toISOString().slice(0,10)}.json`,
+            'application/json'
+        );
+    } else {
+        const lines = groups.flatMap(g => [`# ${g.name}`, ...(g.phrases || []), '']);
+        this._downloadBlob(
+            lines.join('\n'),
+            `字卡备份_${new Date().toISOString().slice(0,10)}.txt`,
+            'text/plain;charset=utf-8'
+        );
+    }
+    this.showNotification(`已导出 ${groups.length} 个分组，共 ${totalCount} 条字卡`);
+}
+
+/**
+ * 切换分组时同步更新"当前分组操作区域"的显示与分组名称
+ */
+_syncCurrentGroupImportExportUI() {
+    const area = document.getElementById('currentGroupImportExportArea');
+    const nameEl = document.getElementById('currentGroupExportName');
+    const grp = this.appData.phraseGroups?.groups?.find(
+        g => g.id === this.appData.phraseGroups.currentGroupId
+    );
+    if (!area) return;
+    if (grp) {
+        area.style.display = 'block';
+        if (nameEl) nameEl.textContent = `${grp.name}（${grp.phrases?.length || 0} 条）`;
+    } else {
+        area.style.display = 'none';
+    }
+}
+
+/**
+ * 导入到当前分组
+ */
+async importToCurrentGroup(e) {
+    const f = e.target.files?.[0]; if (!f) return;
+    let grp = this.appData.phraseGroups?.groups?.find(
+        g => g.id === this.appData.phraseGroups.currentGroupId
+    ) || this.appData.phraseGroups?.groups?.[0];
+    if (!grp) {
+        grp = { id: 'group_' + Date.now(), name: '导入', enabled: true, phrases: [] };
+        this.appData.phraseGroups.groups.push(grp);
+        this.appData.phraseGroups.currentGroupId = grp.id;
+    }
+
+    const reader = new FileReader();
+    reader.onload = async ev => {
+        const raw = ev.target.result;
+
+        if (f.name.toLowerCase().endsWith('.json')) {
+            try {
+                const p = JSON.parse(raw);
+                if (Array.isArray(p)) {
+                    let count = 0;
+                    p.forEach(g => {
+                        const list = Array.isArray(g.phrases) ? g.phrases : (Array.isArray(g.items) ? g.items.map(it => typeof it === 'string' ? it : (it.text || '')) : []);
+                        list.forEach(t => {
+                            const txt = this._extractCardText(String(t));
+                            if (txt) { grp.phrases.push(txt); count++; }
+                        });
+                    });
+                    await this._afterImport();
+                    this.showNotification(`已导入 ${count} 条字卡到「${grp.name}」`);
+                    e.target.value = ''; return;
+                }
+                const presetGroups = this._parsePresetBackupJSON(p);
+                if (presetGroups) {
+                    let count = 0;
+                    presetGroups.forEach(g => g.phrases.forEach(t => { grp.phrases.push(t); count++; }));
+                    await this._afterImport();
+                    this.showNotification(`已从备份导入 ${count} 条字卡到「${grp.name}」`);
+                    e.target.value = ''; return;
+                }
+                this.showNotification('未识别的 JSON 格式，请使用本系统导出的字卡 JSON');
+            } catch (_) { this.showNotification('JSON 解析失败，请检查文件格式'); }
+            e.target.value = ''; return;
+        }
+
+        const lines = raw.split('\n').map(s => s.trim()).filter(Boolean);
+        let count = 0;
+        lines.forEach(line => {
+            if (line.startsWith('#')) return;
+            const colonM = line.match(/^[^:：]+[:：](.+)$/);
+            const raw_text = colonM ? colonM[1].trim() : line;
+            const text = this._extractCardText(raw_text);
+            if (text) { grp.phrases.push(text); count++; }
+        });
+        await this._afterImport();
+        this.showNotification(`已导入 ${count} 条字卡到「${grp.name}」`);
+        e.target.value = '';
+    };
+    reader.readAsText(f, 'utf-8');
+}
+
+/**
+ * 全局导入字卡（支持 JSON / TXT / CSV，多种格式自动识别）
+ */
+async importAllCards(e) {
+    const f = e.target.files?.[0]; if (!f) return;
+    const reader = new FileReader();
+    reader.onload = async ev => {
+        const raw = ev.target.result;
+
+        if (f.name.toLowerCase().endsWith('.json')) {
+            try {
+                const p = JSON.parse(raw);
+                if (Array.isArray(p) && p.length > 0) {
+                    const normalized = p.map(g => ({
+                        id: g.id || ('group_' + Date.now() + '_' + Math.random().toString(36).slice(2)),
+                        name: g.name || '导入分组',
+                        enabled: g.enabled !== false,
+                        phrases: Array.isArray(g.phrases) ? g.phrases :
+                                 (Array.isArray(g.items) ? g.items.map(it => typeof it === 'string' ? it : (it.text || '')) : [])
+                    }));
+                    const total = normalized.reduce((s, g) => s + g.phrases.length, 0);
+                    const info = normalized.map(g => `${g.name}(${g.phrases.length}条)`).join('、');
+                    const doReplace = confirm(
+                        `检测到字卡备份文件\n共 ${normalized.length} 个分组：${info}\n合计 ${total} 条字卡\n\n覆盖现有字卡？（确定=覆盖，取消=追加到末尾）`
+                    );
+                    if (doReplace) {
+                        this.appData.phraseGroups.groups = normalized;
+                    } else {
+                        this.appData.phraseGroups.groups.push(...normalized);
+                    }
+                    this.appData.phraseGroups.currentGroupId = this.appData.phraseGroups.groups[0]?.id || '';
+                    await this._afterImport();
+                    this.showNotification(`导入成功！共 ${normalized.length} 个分组，${total} 条字卡`);
+                    e.target.value = ''; return;
+                }
+                const presetGroups = this._parsePresetBackupJSON(p);
+                if (presetGroups) {
+                    const total = presetGroups.reduce((s, g) => s + g.phrases.length, 0);
+                    const info = presetGroups.map(g => `${g.name}(${g.phrases.length}条)`).join('、');
+                    const doReplace = confirm(
+                        `检测到预设备份格式\n共 ${presetGroups.length} 个字段：${info}\n合计 ${total} 条字卡\n\n覆盖现有字卡？（确定=覆盖，取消=追加为新分组）`
+                    );
+                    if (doReplace) {
+                        this.appData.phraseGroups.groups = presetGroups;
+                    } else {
+                        this.appData.phraseGroups.groups.push(...presetGroups);
+                    }
+                    this.appData.phraseGroups.currentGroupId = this.appData.phraseGroups.groups[0]?.id || '';
+                    await this._afterImport();
+                    this.showNotification(`导入成功！共 ${presetGroups.length} 个分组，${total} 条字卡`);
+                    e.target.value = ''; return;
+                }
+                this.showNotification('未识别的 JSON 格式');
+            } catch (_) { this.showNotification('JSON 解析失败，请检查文件格式'); }
+            e.target.value = ''; return;
+        }
+
+        const lines = raw.split('\n').map(s => s.trim()).filter(Boolean);
+        if (!lines.length) { e.target.value = ''; return; }
+
+        const colonLines = lines.filter(l => /^[^:：]+[:：].+/.test(l));
+        const isFormatC = colonLines.length >= Math.max(1, lines.length * 0.5);
+
+        if (isFormatC) {
+            const newGroups = {};
+            lines.forEach(line => {
+                const m = line.match(/^([^:：]+)[:：](.+)$/);
+                if (!m) return;
+                const gname = m[1].trim(), text = this._extractCardText(m[2].trim());
+                if (!gname || !text) return;
+                if (!newGroups[gname]) newGroups[gname] = [];
+                newGroups[gname].push(text);
+            });
+            if (Object.keys(newGroups).length > 0) {
+                const total = Object.values(newGroups).flat().length;
+                const doReplace = confirm(`检测到分组格式\n共 ${Object.keys(newGroups).length} 个分组，${total} 条字卡\n\n覆盖现有字卡？（确定=覆盖，取消=追加为新分组）`);
+                if (doReplace) {
+                    this.appData.phraseGroups.groups = Object.entries(newGroups).map(([name, phrases]) => ({
+                        id: 'group_' + Date.now() + '_' + Math.random().toString(36).slice(2),
+                        name, enabled: true, phrases
+                    }));
+                } else {
+                    Object.entries(newGroups).forEach(([name, phrases]) => {
+                        let g = this.appData.phraseGroups.groups.find(x => x.name === name);
+                        if (!g) {
+                            g = { id: 'group_' + Date.now() + '_' + Math.random().toString(36).slice(2), name, enabled: true, phrases: [] };
+                            this.appData.phraseGroups.groups.push(g);
+                        }
+                        phrases.forEach(t => g.phrases.push(t));
+                    });
+                }
+                this.appData.phraseGroups.currentGroupId = this.appData.phraseGroups.groups[0]?.id || '';
+                await this._afterImport();
+                this.showNotification(`导入成功！共 ${Object.keys(newGroups).length} 个分组，${total} 条字卡`);
+                e.target.value = ''; return;
+            }
+        }
+
+        const hasHash = lines.some(l => l.startsWith('#'));
+        if (hasHash) {
+            let curGrp = null, addedCount = 0;
+            lines.forEach(line => {
+                if (line.startsWith('#')) {
+                    const name = line.slice(1).trim() || '导入分组';
+                    curGrp = { id: 'group_' + Date.now() + '_' + Math.random().toString(36).slice(2), name, enabled: true, phrases: [] };
+                    this.appData.phraseGroups.groups.push(curGrp);
+                } else {
+                    if (!curGrp) {
+                        curGrp = { id: 'group_' + Date.now(), name: '导入', enabled: true, phrases: [] };
+                        this.appData.phraseGroups.groups.push(curGrp);
+                    }
+                    const text = this._extractCardText(line);
+                    if (text) { curGrp.phrases.push(text); addedCount++; }
+                }
+            });
+            this.appData.phraseGroups.currentGroupId = this.appData.phraseGroups.groups[0]?.id || '';
+            await this._afterImport();
+            this.showNotification(`导入成功！共导入 ${addedCount} 条字卡`);
+            e.target.value = ''; return;
+        }
+
+        const stamp = (() => { const d = new Date(); return (d.getMonth()+1).toString().padStart(2,'0') + d.getDate().toString().padStart(2,'0'); })();
+        const newGrp = { id: 'group_' + Date.now(), name: '导入' + stamp, enabled: true, phrases: [] };
+        this.appData.phraseGroups.groups.push(newGrp);
+        this.appData.phraseGroups.currentGroupId = newGrp.id;
+        let addedCount = 0;
+        lines.forEach(line => {
+            const text = this._extractCardText(line);
+            if (text) { newGrp.phrases.push(text); addedCount++; }
+        });
+        await this._afterImport();
+        this.showNotification(`导入成功！已导入 ${addedCount} 条字卡到新分组「${newGrp.name}」`);
+        e.target.value = '';
+    };
+    reader.readAsText(f, 'utf-8');
+}
+
+/**
+ * 导入后统一刷新 UI 状态 + 强制立即持久化
+ */
+async _afterImport() {
+    this.appData.responsePhrases = this.dataManager.getAllEnabledPhrases();
+    this.renderPhraseGroupsUI();
+    this.loadCurrentGroupToEditor();
+    this._syncCurrentGroupImportExportUI();
+    this.saveAllData();
+    this.showNotification('字卡已成功导入并保存');
+}
+
+/**
+ * 渲染当前分组的字卡列表（可点击查看、编辑）
+ */
+renderCardList() {
+    const container = document.getElementById('cardListContainer');
+    if (!container) return;
+
+    const currentGroup = this.appData.phraseGroups?.groups?.find(
+        g => g.id === this.appData.phraseGroups.currentGroupId
+    );
+
+    if (!currentGroup) {
+        container.innerHTML = '<div style="color:#aaa;font-size:0.8rem;padding:6px 0;">请选择一个分组</div>';
+        return;
+    }
+
+    const phrases = currentGroup.phrases || [];
+    if (phrases.length === 0) {
+        container.innerHTML = '<div style="color:#aaa;font-size:0.8rem;padding:6px 0;">该分组暂无字卡</div>';
+        return;
+    }
+
+    const keyword = (this._globalHighlightKeyword || document.getElementById('phraseSearchInput')?.value || '').trim().toLowerCase();
+    const matches = this._phraseSearchMatches || [];
+    const matchIndexSet = new Set(matches.map(m => m.index));
+
+    // 记录旧列表滚动位置，重渲染后恢复（防止删除字卡后列表跳回顶部）
+    const prevList = container.querySelector('.card-list');
+    const prevScrollTop = prevList ? prevList.scrollTop : 0;
+
+    const multi = !!this._cardMultiSelect;
+    if (!this._cardSelected) this._cardSelected = new Set();
+
+    let html = '<ul class="card-list" style="list-style:none;margin:0;padding:0;max-height:220px;overflow-y:auto;border-radius:10px;">';
+    phrases.forEach((phrase, index) => {
+        const isActive = this._activeCardIndex === index;
+        const isMatch  = matchIndexSet.has(index);
+        const isSelected = multi && this._cardSelected.has(index);
+
+        // 关键词高亮
+        let displayText = this.escapeHtml(phrase);
+        if (keyword) {
+            const re = new RegExp(keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+            displayText = displayText.replace(re, m => `<mark style="background:#ffe082;border-radius:3px;padding:0 1px;">${m}</mark>`);
+        }
+
+        // 多选模式：显示勾选圆圈，隐藏编辑/删除按钮
+        const checkboxHtml = multi
+            ? `<span style="width:20px;height:20px;border-radius:50%;border:2px solid ${isSelected ? 'var(--accent,#8a7f8d)' : 'rgba(138,127,141,0.5)'};background:${isSelected ? 'var(--accent,#8a7f8d)' : 'transparent'};display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:0.72rem;color:#fff;font-weight:bold;">${isSelected ? '✓' : ''}</span>`
+            : '';
+        const btnHtml = multi ? '' : `
+            <button class="card-edit-btn" data-index="${index}"
+              style="padding:2px 8px;border:none;border-radius:6px;background:rgba(138,127,141,0.2);cursor:pointer;font-size:0.75rem;white-space:nowrap;flex-shrink:0;">编辑</button>
+            <button class="card-delete-btn" data-index="${index}"
+              style="padding:2px 8px;border:none;border-radius:6px;background:rgba(244,67,54,0.12);cursor:pointer;font-size:0.75rem;white-space:nowrap;flex-shrink:0;color:#c62828;">×</button>`;
+
+        html += `
+          <li class="card-item${isActive ? ' active' : ''}${isMatch ? ' matched' : ''}"
+              data-index="${index}"
+              style="display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;cursor:pointer;
+                     transition:background 0.15s;margin-bottom:3px;
+                     background:${isSelected ? 'rgba(138,127,141,0.28)' : isActive ? 'rgba(138,127,141,0.15)' : isMatch ? 'rgba(255,224,130,0.18)' : 'rgba(255,255,255,0.35)'};
+                     border-left:${isActive || isSelected ? '3px solid var(--accent)' : '3px solid transparent'};">
+            ${checkboxHtml}
+            <span style="min-width:22px;font-size:0.7rem;color:#aaa;text-align:right;">${index + 1}</span>
+            <span style="flex:1;font-size:0.85rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${displayText}</span>
+            ${btnHtml}
+          </li>`;
+    });
+    html += '</ul>';
+    container.innerHTML = html;
+
+    // 恢复滚动位置（防止重渲染后跳回顶部，方便继续删除周围字卡）
+    const newList = container.querySelector('.card-list');
+    if (newList) newList.scrollTop = prevScrollTop;
+
+    // 绑定事件
+    container.querySelectorAll('.card-item').forEach(item => {
+        const idx = parseInt(item.dataset.index);
+        item.addEventListener('click', (e) => {
+            if (e.target.closest('.card-edit-btn') || e.target.closest('.card-delete-btn')) return;
+            if (this._cardMultiSelect) {
+                // 多选模式：点击 = 勾选/取消勾选
+                this._cardToggleSelected(idx);
+                return;
+            }
+            this._activeCardIndex = idx;
+            this.renderCardList();
+            this.scrollToCard(idx);
+        });
+    });
+
+    container.querySelectorAll('.card-edit-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this._activeCardIndex = parseInt(btn.dataset.index);
+            this.editCardAtIndex(parseInt(btn.dataset.index));
+        });
+    });
+
+    container.querySelectorAll('.card-delete-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (confirm('确定删除这条字卡吗？')) {
+                this.deleteCardAtIndex(parseInt(btn.dataset.index));
+            }
+        });
+    });
+}
+
+/**
+ * 滚动到指定字卡
+ */
+scrollToCard(index) {
+    const list = document.querySelector('#cardListContainer .card-list');
+    if (!list) return;
+    const items = list.querySelectorAll('.card-item');
+    if (items[index]) {
+        items[index].scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+}
+
+/**
+ * 编辑指定索引的字卡（自定义大弹窗）
+ */
+editCardAtIndex(index) {
+    const currentGroup = this.appData.phraseGroups?.groups?.find(
+        g => g.id === this.appData.phraseGroups.currentGroupId
+    );
+    if (!currentGroup || currentGroup.phrases[index] === undefined) return;
+
+    const oldText = currentGroup.phrases[index];
+
+    // 创建自定义编辑弹窗
+    const overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.35);z-index:9999;display:flex;align-items:center;justify-content:center;';
+
+    const modal = document.createElement('div');
+    modal.style.cssText = 'background:#fff;border-radius:16px;padding:24px;width:min(520px,90vw);box-shadow:0 8px 32px rgba(0,0,0,0.18);display:flex;flex-direction:column;gap:14px;';
+
+    const title = document.createElement('div');
+    title.textContent = '✏️ 编辑字卡';
+    title.style.cssText = 'font-size:1rem;font-weight:600;color:#8a7f8d;';
+
+    const ta = document.createElement('textarea');
+    ta.value = oldText;
+    ta.style.cssText = 'width:100%;box-sizing:border-box;min-height:120px;padding:12px 14px;border:1.5px solid rgba(138,127,141,0.4);border-radius:10px;font-size:0.92rem;line-height:1.7;resize:vertical;outline:none;font-family:inherit;background:rgba(255,255,255,0.95);color:#5c5c5c;';
+
+    const btnRow = document.createElement('div');
+    btnRow.style.cssText = 'display:flex;gap:10px;justify-content:flex-end;';
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.textContent = '取消';
+    cancelBtn.style.cssText = 'padding:8px 22px;border:1px solid rgba(138,127,141,0.4);border-radius:8px;background:transparent;cursor:pointer;font-size:0.88rem;color:#888;';
+
+    const confirmBtn = document.createElement('button');
+    confirmBtn.textContent = '保存';
+    confirmBtn.style.cssText = 'padding:8px 22px;border:none;border-radius:8px;background:var(--accent,#8a7f8d);color:white;cursor:pointer;font-size:0.88rem;font-weight:500;';
+
+    const close = () => document.body.removeChild(overlay);
+
+    cancelBtn.onclick = close;
+    confirmBtn.onclick = () => {
+        const newText = ta.value.trim();
+        if (newText) {
+            currentGroup.phrases[index] = newText;
+            this.appData.responsePhrases = this.dataManager.getAllEnabledPhrases();
+            const textarea = document.getElementById('phrasesTextarea');
+            if (textarea) textarea.value = (currentGroup.phrases || []).join('\n');
+            this._refreshPhraseSearches();
+            this.renderCardList();
+            this.updatePhraseCount();
+            this.saveAllData();
+            this.showNotification('字卡已更新');
+        }
+        close();
+    };
+    overlay.onclick = (e) => { if (e.target === overlay) close(); };
+
+    btnRow.append(cancelBtn, confirmBtn);
+    modal.append(title, ta, btnRow);
+    overlay.appendChild(modal);
+    document.body.appendChild(overlay);
+    setTimeout(() => { ta.focus(); ta.selectionStart = ta.selectionEnd = ta.value.length; }, 50);
+}
+
+/**
+ * 删除指定索引的字卡
+ * 改进：删除后视图停留在被删字卡的位置（不高亮跳走、不滚回顶部），
+ *       并同步刷新搜索匹配列表，方便继续删除周围字卡
+ */
+deleteCardAtIndex(index) {
+    const currentGroup = this.appData.phraseGroups?.groups?.find(
+        g => g.id === this.appData.phraseGroups.currentGroupId
+    );
+    if (!currentGroup) return;
+    currentGroup.phrases.splice(index, 1);
+    // 高亮停留在被删位置（现在显示的是下一条字卡），方便继续操作周围字卡
+    this._activeCardIndex = Math.min(index, currentGroup.phrases.length - 1);
+    this.appData.responsePhrases = this.dataManager.getAllEnabledPhrases();
+    // 同步 textarea
+    const textarea = document.getElementById('phrasesTextarea');
+    if (textarea) textarea.value = (currentGroup.phrases || []).join('\n');
+    // 刷新搜索匹配（关键词不变，重算匹配结果，但视图不跳走）
+    this._refreshPhraseSearches();
+    this.renderCardList();
+    this.updatePhraseCount();
+    this.saveAllData();
+    this.showNotification('字卡已删除');
+    // 轻微滚动确保被删位置在视野内
+    if (this._activeCardIndex >= 0) {
+        setTimeout(() => this.scrollToCard(this._activeCardIndex), 30);
+    }
+}
+
+/**
+ * 删除/编辑字卡后刷新搜索状态（局部搜索 + 全局搜索）
+ * 只重算匹配列表和提示文字，不做定位滚动，保持视图稳定
+ */
+_refreshPhraseSearches() {
+    // ---- 局部搜索（当前分组）----
+    const input  = document.getElementById('phraseSearchInput');
+    const infoEl = document.getElementById('phraseSearchInfo');
+    const kw = (input?.value || '').trim();
+    if (kw && infoEl) {
+        const currentGroup = this.appData.phraseGroups?.groups?.find(
+            g => g.id === this.appData.phraseGroups.currentGroupId
+        );
+        if (currentGroup) {
+            const lowerKw = kw.toLowerCase();
+            const matches = [];
+            (currentGroup.phrases || []).forEach((p, i) => {
+                if (p.toLowerCase().includes(lowerKw)) matches.push({ index: i, phrase: p });
+            });
+            this._phraseSearchMatches = matches;
+            if (this._phraseSearchCursor >= matches.length) {
+                this._phraseSearchCursor = Math.max(0, matches.length - 1);
+            }
+            if (matches.length === 0) {
+                infoEl.textContent = `未找到"${kw}"（该条可能已被删除）`;
+                infoEl.style.color = '#c0392b';
+            } else {
+                infoEl.textContent = `找到 ${matches.length} 条匹配，当前第 ${this._phraseSearchCursor + 1} 条`;
+                infoEl.style.color = '#7cad80';
+            }
+        }
+    }
+
+    // ---- 全局搜索（跨分组）----
+    const gInput = document.getElementById('globalPhraseSearchInput');
+    const gKw = (gInput?.value || '').trim();
+    if (gKw && this._globalPhraseSearchMatches) {
+        const groups = this.appData.phraseGroups?.groups || [];
+        const lowerGKw = gKw.toLowerCase();
+        const gMatches = [];
+        groups.forEach(group => {
+            (group.phrases || []).forEach((p, i) => {
+                if (p.toLowerCase().includes(lowerGKw)) {
+                    gMatches.push({ groupId: group.id, groupName: group.name, index: i, phrase: p });
+                }
+            });
+        });
+        this._globalPhraseSearchMatches = gMatches;
+        if (this._globalPhraseSearchCursor >= gMatches.length) {
+            this._globalPhraseSearchCursor = Math.max(0, gMatches.length - 1);
+        }
+        const gInfo = document.getElementById('globalPhraseSearchInfo');
+        if (gInfo) {
+            if (gMatches.length === 0) {
+                gInfo.innerHTML = `<span style="color:#c0392b;">未找到"${this.escapeHtml(gKw)}"</span>`;
+            } else {
+                const m = gMatches[this._globalPhraseSearchCursor];
+                const groupCount = {};
+                gMatches.forEach(x => { groupCount[x.groupName] = (groupCount[x.groupName] || 0) + 1; });
+                const summary = Object.entries(groupCount).map(([n, c]) => `${n}(${c})`).join(' · ');
+                gInfo.innerHTML = `<span style="color:#7cad80;">共 ${gMatches.length} 条 | 第 ${this._globalPhraseSearchCursor + 1} 条 → 分组「${this.escapeHtml(m.groupName)}」第 ${m.index + 1} 项 | ${summary}</span>`;
+            }
+        }
+    }
+}
+
+// ===================== 字卡多选批量删除 =====================
+
+/**
+ * 进入/退出多选模式
+ * enable 不传时切换状态；true=强制进入；false=强制退出
+ */
+toggleCardMultiSelect(enable) {
+    const target = (enable === true || enable === false) ? enable : !this._cardMultiSelect;
+    this._cardMultiSelect = target;
+    if (!target) this._cardSelected = new Set();
+    this._updateMultiSelectBar();
+    this.renderCardList();
+}
+
+/** 勾选/取消勾选某条字卡 */
+_cardToggleSelected(index) {
+    if (!this._cardSelected) this._cardSelected = new Set();
+    if (this._cardSelected.has(index)) {
+        this._cardSelected.delete(index);
+    } else {
+        this._cardSelected.add(index);
+    }
+    this._updateMultiSelectBar();
+    this.renderCardList();
+}
+
+/** 全选/取消全选（已全选时点它=清空选择） */
+cardSelectAllToggle() {
+    const currentGroup = this.appData.phraseGroups?.groups?.find(
+        g => g.id === this.appData.phraseGroups.currentGroupId
+    );
+    if (!currentGroup) return;
+    const total = (currentGroup.phrases || []).length;
+    if (!this._cardSelected) this._cardSelected = new Set();
+    if (this._cardSelected.size >= total) {
+        this._cardSelected.clear();
+    } else {
+        this._cardSelected = new Set();
+        for (let i = 0; i < total; i++) this._cardSelected.add(i);
+    }
+    this._updateMultiSelectBar();
+    this.renderCardList();
+}
+
+/** 更新多选工具条的显示状态和计数 */
+_updateMultiSelectBar() {
+    const bar = document.getElementById('cardMultiSelectBar');
+    const hint = document.getElementById('cardMultiSelectHint');
+    const delBtn = document.getElementById('cardDeleteSelectedBtn');
+    const selAllBtn = document.getElementById('cardSelectAllBtn');
+    const n = this._cardSelected ? this._cardSelected.size : 0;
+    if (bar) {
+        bar.style.display = this._cardMultiSelect ? 'flex' : 'none';
+    }
+    if (hint) hint.textContent = this._cardMultiSelect ? `已选 ${n} 条` : '';
+    if (delBtn) {
+        delBtn.textContent = `🗑️ 删除所选 (${n})`;
+        delBtn.disabled = n === 0;
+        delBtn.style.opacity = n === 0 ? '0.5' : '1';
+    }
+    if (selAllBtn) selAllBtn.textContent = '全选';
+}
+
+/** 批量删除所选字卡（从大索引往小索引删，避免索引错位） */
+deleteSelectedCards() {
+    const currentGroup = this.appData.phraseGroups?.groups?.find(
+        g => g.id === this.appData.phraseGroups.currentGroupId
+    );
+    if (!currentGroup) return;
+    if (!this._cardSelected || this._cardSelected.size === 0) {
+        this.showNotification('请先勾选要删除的字卡');
+        return;
+    }
+    const count = this._cardSelected.size;
+    if (!confirm(`确定删除所选的 ${count} 条字卡吗？`)) return;
+
+    // 记录最小索引，删除后视图锚定到这个位置
+    const indices = Array.from(this._cardSelected).sort((a, b) => b - a);
+    const minIdx = indices[indices.length - 1];
+    indices.forEach(i => currentGroup.phrases.splice(i, 1));
+
+    this._cardSelected = new Set();
+    this._activeCardIndex = Math.min(minIdx, currentGroup.phrases.length - 1);
+    this.appData.responsePhrases = this.dataManager.getAllEnabledPhrases();
+    // 同步 textarea
+    const textarea = document.getElementById('phrasesTextarea');
+    if (textarea) textarea.value = (currentGroup.phrases || []).join('\n');
+    this._refreshPhraseSearches();
+    this._updateMultiSelectBar();
+    this.renderCardList();
+    this.updatePhraseCount();
+    this.saveAllData();
+    this.showNotification(`已删除 ${count} 条字卡`);
+    if (this._activeCardIndex >= 0) {
+        setTimeout(() => this.scrollToCard(this._activeCardIndex), 30);
+    }
+}
+
+/**
+ * 批量添加字卡：从 batchAddTextarea 中每行识别为一条字卡
+ */
+batchAddPhrases() {
+    const currentGroup = this.appData.phraseGroups?.groups?.find(
+        g => g.id === this.appData.phraseGroups.currentGroupId
+    );
+    if (!currentGroup) {
+        this.showNotification('请先选择一个分组');
+        return;
+    }
+
+    const batchTA = document.getElementById('batchAddTextarea');
+    if (!batchTA) return;
+
+    const lines = batchTA.value.split('\n').map(l => l.trim()).filter(l => l.length > 0);
+    if (lines.length === 0) {
+        this.showNotification('请输入至少一条字卡内容');
+        return;
+    }
+
+    currentGroup.phrases.push(...lines);
+    this.appData.responsePhrases = this.dataManager.getAllEnabledPhrases();
+
+    // 同步隐藏 textarea
+    const textarea = document.getElementById('phrasesTextarea');
+    if (textarea) textarea.value = (currentGroup.phrases || []).join('\n');
+
+    batchTA.value = '';
+    this.renderCardList();
+    this.updatePhraseCount();
+    this.saveAllData();
+    this.showNotification(`已添加 ${lines.length} 条字卡`);
 }
 
 /**
@@ -7557,8 +8447,17 @@ renderPhraseGroupsUI() {
 switchPhraseGroup(groupId) {
     if (!this.appData.phraseGroups) return;
     this.appData.phraseGroups.currentGroupId = groupId;
+    // 切换分组时清空搜索状态
+    const searchInput = document.getElementById('phraseSearchInput');
+    const searchInfo  = document.getElementById('phraseSearchInfo');
+    if (searchInput) searchInput.value = '';
+    if (searchInfo)  searchInfo.textContent = '';
+    this._phraseSearchMatches = [];
+    this._phraseSearchCursor  = 0;
+    this._activeCardIndex = -1;
     this.renderPhraseGroupsUI();
     this.loadCurrentGroupToEditor();
+    this._syncCurrentGroupImportExportUI();
     this.saveAllData();
 }
 
@@ -7595,6 +8494,10 @@ loadCurrentGroupToEditor() {
         const isDefault = groups.length === 1;
         deleteGroupBtn.style.display = isDefault ? 'none' : 'inline-block';
     }
+
+    // 同步渲染字卡列表
+    this.renderCardList();
+    this._syncCurrentGroupImportExportUI();
 }
 
 /**
@@ -7772,6 +8675,282 @@ deduplicateCurrentPhrases() {
     } else {
         this.showNotification(`「${currentGroup.name}」中未发现重复词条`);
     }
+}
+
+/**
+ * 全局查重去重（跨所有分组）
+ * 策略：以第一次出现为准，后续分组中的重复项删除
+ */
+deduplicateAllPhrases() {
+    const groups = this.appData.phraseGroups?.groups;
+    if (!groups || groups.length === 0) {
+        this.showNotification('暂无分组数据');
+        return;
+    }
+
+    const globalSeen = new Set();
+    let totalRemoved = 0;
+    const removedDetail = [];
+
+    groups.forEach(group => {
+        const original = group.phrases || [];
+        const kept = [];
+        let removedInGroup = 0;
+        original.forEach(phrase => {
+            const key = phrase.trim().toLowerCase();
+            if (!key) return;
+            if (globalSeen.has(key)) {
+                removedInGroup++;
+            } else {
+                globalSeen.add(key);
+                kept.push(phrase.trim());
+            }
+        });
+        if (removedInGroup > 0) {
+            removedDetail.push(`「${group.name}」删除 ${removedInGroup} 条`);
+            totalRemoved += removedInGroup;
+        }
+        group.phrases = kept;
+    });
+
+    const textarea = document.getElementById('phrasesTextarea');
+    const currentGroup = groups.find(g => g.id === this.appData.phraseGroups.currentGroupId);
+    if (textarea && currentGroup) {
+        textarea.value = currentGroup.phrases.join('\n');
+    }
+
+    this.updatePhraseCount();
+    this.renderPhraseGroupsUI();
+    this.renderCardList();
+    this.appData.responsePhrases = this.dataManager.getAllEnabledPhrases();
+    this.saveAllData();
+
+    if (totalRemoved === 0) {
+        this.showNotification('全部分组无重复词条 🎉');
+    } else {
+        this.showNotification(`全局去重完成：共删除 ${totalRemoved} 条重复词条（${removedDetail.join('，')}）`);
+    }
+}
+
+/**
+ * 词条搜索 - 内部状态
+ * _phraseSearchMatches: [{lineIndex, charStart, charEnd}]
+ * _phraseSearchCursor: 当前停在第几个匹配
+ */
+
+/** 搜索输入实时触发：重置游标并定位第一条 */
+onPhraseSearchInput() {
+    this._phraseSearchCursor = 0;
+    this._phraseSearchMatches = [];
+    if (this._activeCardIndex === undefined) this._activeCardIndex = -1;
+    this._doLocatePhraseSearch(0);
+}
+
+/** 上一条 */
+phraseSearchPrev() {
+    if (!this._phraseSearchMatches || this._phraseSearchMatches.length === 0) {
+        this._phraseSearchCursor = 0;
+        this._doLocatePhraseSearch(0);
+        return;
+    }
+    this._phraseSearchCursor = (this._phraseSearchCursor - 1 + this._phraseSearchMatches.length) % this._phraseSearchMatches.length;
+    this._highlightPhraseMatch();
+}
+
+/** 下一条 */
+phraseSearchNext() {
+    if (!this._phraseSearchMatches || this._phraseSearchMatches.length === 0) {
+        this._phraseSearchCursor = 0;
+        this._doLocatePhraseSearch(0);
+        return;
+    }
+    this._phraseSearchCursor = (this._phraseSearchCursor + 1) % this._phraseSearchMatches.length;
+    this._highlightPhraseMatch();
+}
+
+/**
+ * 核心搜索定位：在字卡列表中找出所有匹配项，聚焦到第 cursor 条
+ */
+_doLocatePhraseSearch(cursor) {
+    const input  = document.getElementById('phraseSearchInput');
+    const infoEl = document.getElementById('phraseSearchInfo');
+    if (!input || !infoEl) return;
+
+    const keyword = input.value.trim();
+    if (!keyword) {
+        infoEl.textContent = '';
+        this._phraseSearchMatches = [];
+        this._activeCardIndex = -1;
+        this.renderCardList();
+        return;
+    }
+
+    const currentGroup = this.appData.phraseGroups?.groups?.find(
+        g => g.id === this.appData.phraseGroups.currentGroupId
+    );
+    if (!currentGroup) {
+        infoEl.textContent = '请先选择分组';
+        return;
+    }
+
+    const phrases  = currentGroup.phrases || [];
+    const lowerKw  = keyword.toLowerCase();
+    const matches  = [];
+    phrases.forEach((phrase, index) => {
+        if (phrase.toLowerCase().includes(lowerKw)) {
+            matches.push({ index, phrase });
+        }
+    });
+
+    this._phraseSearchMatches = matches;
+    this._phraseSearchCursor  = Math.max(0, Math.min(cursor || 0, matches.length - 1));
+
+    if (matches.length === 0) {
+        infoEl.textContent = `未找到"${keyword}"`;
+        infoEl.style.color = '#c0392b';
+        this._activeCardIndex = -1;
+        this.renderCardList();
+        return;
+    }
+
+    this._highlightPhraseMatch();
+}
+
+/**
+ * 高亮并定位到当前匹配项
+ */
+_highlightPhraseMatch() {
+    const infoEl = document.getElementById('phraseSearchInfo');
+    const matches = this._phraseSearchMatches || [];
+
+    if (!matches.length) {
+        if (infoEl) infoEl.textContent = '';
+        this._activeCardIndex = -1;
+        this.renderCardList();
+        return;
+    }
+
+    const cur   = this._phraseSearchCursor;
+    const match = matches[cur];
+
+    if (match) {
+        this._activeCardIndex = match.index;
+        if (infoEl) {
+            infoEl.textContent = `找到 ${matches.length} 条匹配，当前第 ${cur + 1} 条`;
+            infoEl.style.color = '#7cad80';
+        }
+        this.renderCardList();
+        setTimeout(() => this.scrollToCard(match.index), 80);
+    }
+}
+
+// ===================== 全局搜索（跨所有分组） =====================
+
+onGlobalPhraseSearchInput() {
+    this._globalPhraseSearchCursor = 0;
+    this._globalPhraseSearchMatches = [];
+    this._doGlobalLocatePhraseSearch(0);
+}
+
+globalPhraseSearchPrev() {
+    const matches = this._globalPhraseSearchMatches || [];
+    if (matches.length === 0) { this._doGlobalLocatePhraseSearch(0); return; }
+    this._globalPhraseSearchCursor = (this._globalPhraseSearchCursor - 1 + matches.length) % matches.length;
+    this._applyGlobalPhraseMatch();
+}
+
+globalPhraseSearchNext() {
+    const matches = this._globalPhraseSearchMatches || [];
+    if (matches.length === 0) { this._doGlobalLocatePhraseSearch(0); return; }
+    this._globalPhraseSearchCursor = (this._globalPhraseSearchCursor + 1) % matches.length;
+    this._applyGlobalPhraseMatch();
+}
+
+_doGlobalLocatePhraseSearch(cursor) {
+    const input  = document.getElementById('globalPhraseSearchInput');
+    const infoEl = document.getElementById('globalPhraseSearchInfo');
+    if (!input || !infoEl) return;
+
+    const keyword = input.value.trim();
+    if (!keyword) {
+        infoEl.textContent = '';
+        this._globalPhraseSearchMatches = [];
+        return;
+    }
+
+    const groups  = this.appData.phraseGroups?.groups || [];
+    const lowerKw = keyword.toLowerCase();
+    const matches = [];
+    groups.forEach(group => {
+        (group.phrases || []).forEach((phrase, index) => {
+            if (phrase.toLowerCase().includes(lowerKw)) {
+                matches.push({ groupId: group.id, groupName: group.name, index, phrase });
+            }
+        });
+    });
+
+    this._globalPhraseSearchMatches = matches;
+    this._globalPhraseSearchCursor  = Math.max(0, Math.min(cursor || 0, matches.length - 1));
+
+    if (matches.length === 0) {
+        infoEl.innerHTML = `<span style="color:#c0392b;">未找到"${this.escapeHtml(keyword)}"</span>`;
+        return;
+    }
+
+    const groupCount = {};
+    matches.forEach(m => { groupCount[m.groupName] = (groupCount[m.groupName] || 0) + 1; });
+    const summary = Object.entries(groupCount).map(([n, c]) => `${n}(${c})`).join(' · ');
+    infoEl.innerHTML = `<span style="color:#7cad80;">共 ${matches.length} 条匹配：${summary}</span>`;
+    this._applyGlobalPhraseMatch();
+}
+
+_applyGlobalPhraseMatch() {
+    const matches = this._globalPhraseSearchMatches || [];
+    const infoEl  = document.getElementById('globalPhraseSearchInfo');
+    if (!matches.length) return;
+
+    const cur   = this._globalPhraseSearchCursor;
+    const match = matches[cur];
+    if (!match) return;
+
+    const keyword = (document.getElementById('globalPhraseSearchInput')?.value || '').trim();
+
+    if (infoEl) {
+        const groupCount = {};
+        matches.forEach(m => { groupCount[m.groupName] = (groupCount[m.groupName] || 0) + 1; });
+        const summary = Object.entries(groupCount).map(([n, c]) => `${n}(${c})`).join(' · ');
+        infoEl.innerHTML = `<span style="color:#7cad80;">共 ${matches.length} 条 | 第 ${cur + 1} 条 → 分组「${this.escapeHtml(match.groupName)}」第 ${match.index + 1} 项 | ${summary}</span>`;
+    }
+
+    if (this.appData.phraseGroups.currentGroupId !== match.groupId) {
+        this.appData.phraseGroups.currentGroupId = match.groupId;
+        const si = document.getElementById('phraseSearchInput');
+        const ii = document.getElementById('phraseSearchInfo');
+        if (si) si.value = '';
+        if (ii) ii.textContent = '';
+        this._phraseSearchMatches = [];
+        this._phraseSearchCursor  = 0;
+        this.renderPhraseGroupsUI();
+        this.loadCurrentGroupToEditor();
+        this._syncCurrentGroupImportExportUI();
+    }
+
+    // 滚动分组标签栏到目标分组
+    setTimeout(() => {
+        const groupsList = document.getElementById('phraseGroupsList');
+        const activeTag  = groupsList?.querySelector(`[data-group-id="${match.groupId}"]`);
+        if (activeTag && groupsList) {
+            const containerWidth = groupsList.offsetWidth;
+            const scrollTarget   = activeTag.offsetLeft - (containerWidth / 2) + (activeTag.offsetWidth / 2);
+            groupsList.scrollTo({ left: Math.max(0, scrollTarget), behavior: 'smooth' });
+        }
+    }, 30);
+
+    this._activeCardIndex = match.index;
+    this._globalHighlightKeyword = keyword;
+    this.renderCardList();
+    this._globalHighlightKeyword = null;
+    setTimeout(() => this.scrollToCard(match.index), 80);
 }
     
     renderTarotUI() {
@@ -10492,6 +11671,53 @@ if (editGroupBtn) editGroupBtn.addEventListener('click', () => {
 
 const deleteGroupBtn = document.getElementById('deleteGroupBtn');
 if (deleteGroupBtn) deleteGroupBtn.addEventListener('click', () => this.deleteCurrentGroup());
+const deduplicateAllPhrasesBtn = document.getElementById('deduplicateAllPhrasesBtn');
+if (deduplicateAllPhrasesBtn) deduplicateAllPhrasesBtn.addEventListener('click', () => this.deduplicateAllPhrases());
+
+// 批量添加字卡按钮事件
+const batchAddConfirmBtn = document.getElementById('batchAddConfirmBtn');
+if (batchAddConfirmBtn) batchAddConfirmBtn.addEventListener('click', () => this.batchAddPhrases());
+
+// 字卡多选批量删除按钮事件
+const cardMultiSelectToggleBtn = document.getElementById('cardMultiSelectToggleBtn');
+if (cardMultiSelectToggleBtn) cardMultiSelectToggleBtn.addEventListener('click', () => this.toggleCardMultiSelect());
+
+const cardSelectAllBtn = document.getElementById('cardSelectAllBtn');
+if (cardSelectAllBtn) cardSelectAllBtn.addEventListener('click', () => this.cardSelectAllToggle());
+
+const cardDeleteSelectedBtn = document.getElementById('cardDeleteSelectedBtn');
+if (cardDeleteSelectedBtn) cardDeleteSelectedBtn.addEventListener('click', () => this.deleteSelectedCards());
+
+const cardExitMultiSelectBtn = document.getElementById('cardExitMultiSelectBtn');
+if (cardExitMultiSelectBtn) cardExitMultiSelectBtn.addEventListener('click', () => this.toggleCardMultiSelect(false));
+
+// ── 字卡导出弹窗 ──
+const exportAllCardsBtn = document.getElementById('exportAllCardsBtn');
+if (exportAllCardsBtn) exportAllCardsBtn.addEventListener('click', () => this.openCardExportModal('all'));
+
+const exportCurrentGroupBtn = document.getElementById('exportCurrentGroupBtn');
+if (exportCurrentGroupBtn) exportCurrentGroupBtn.addEventListener('click', () => this.openCardExportModal('current'));
+
+const cardExportJsonBtn = document.getElementById('cardExportJsonBtn');
+if (cardExportJsonBtn) cardExportJsonBtn.addEventListener('click', () => this.doCardExport('json'));
+
+const cardExportTxtBtn = document.getElementById('cardExportTxtBtn');
+if (cardExportTxtBtn) cardExportTxtBtn.addEventListener('click', () => this.doCardExport('txt'));
+
+const cardExportCancelBtn = document.getElementById('cardExportCancelBtn');
+if (cardExportCancelBtn) cardExportCancelBtn.addEventListener('click', () => this.closeCardExportModal());
+
+const cardExportModal = document.getElementById('cardExportModal');
+if (cardExportModal) cardExportModal.addEventListener('click', (e) => {
+    if (e.target === cardExportModal) this.closeCardExportModal();
+});
+
+// ── 字卡导入 ──
+const importCurrentGroupInput = document.getElementById('importCurrentGroupInput');
+if (importCurrentGroupInput) importCurrentGroupInput.addEventListener('change', (e) => this.importToCurrentGroup(e));
+
+const importAllCardsInput = document.getElementById('importAllCardsInput');
+if (importAllCardsInput) importAllCardsInput.addEventListener('change', (e) => this.importAllCards(e));
         
         // 塔罗牌
         const tarotModeToggle = document.getElementById('tarotModeToggle');
@@ -12278,6 +13504,8 @@ function toggleSection(sectionId) {
 // ========================
 document.addEventListener('DOMContentLoaded', () => {
     window.chatApp = new ChatApp();
+    // 挂载全局引用，供回复词条搜索等 HTML inline 事件调用
+    window._chatAppRef = window.chatApp;
 });
 </script>
 
